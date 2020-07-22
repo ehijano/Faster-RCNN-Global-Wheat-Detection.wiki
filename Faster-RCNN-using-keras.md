@@ -59,7 +59,7 @@ for image_name in training_files:
             y_full.append(1)
             del snip
     # Generate snips with background
-    for c_X, c_Y in itertools.product(range(round(POOL_image_size/target_size)),range(round(POOL_image_size/target_size))):
+    for c_X, c_Y in itertools.product(range(round(image_size/target_size)),range(round(image_size/target_size))):
         if no_intersect(c_X,c_Y,bboxes):
             snip_X_min = c_X*target_size
             snip_Y_min = c_Y*target_size
@@ -111,6 +111,62 @@ save(targetDIR+'y_test.npy',y_test)
 save(targetDIR+'file_names_train.npy',file_names_train)
 save(targetDIR+'file_names_test.npy',file_names_test)
 ```
-As can be seen, we have also decided to split this data into training data which we will use to train our CNN, and test data that we will use to verify out model. 
+As can be seen, we have also decided to split this data into training data which we will use to train our CNN, and test data that we will use to verify the model. 
 
-Having training and test data at hand, we are ready to construct and train our CNN. The code can be found in **CNN.py**.
+Having training and test data at hand, we are ready to construct and train our CNN. The code can be found in **CNN.py**. The structure of the network is summarized in the following image
+
+<img src="https://user-images.githubusercontent.com/31777294/88123311-7c01cf80-cb7f-11ea-88ff-2a0645cecde1.png" width="512">
+
+We start with a 64x64x3 image and convolute it with 16 3x3 filters and ReLU activation. We then add a batch normalization layer, a MaxPool layer that divides the size of the output by 2, and a dropout layer. At each new depth level, we perform a convolution by twice the amount of filters and ReLU, and we again perform batch normalization + MaxPool + dropout. We finish with a flatten layer and a dense layer of size 2 whose outcome are the probabilities for the image being a spike or background. The code for the model using keras is very simple
+```Python
+# Creating model
+model=Sequential()
+#First layer - Convolutional, Normalization, pooling, and dropout
+model.add(Conv2D(16, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay), input_shape=sample_image.shape))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Second layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(32, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Third layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(64, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Fourth layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(128, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Fifth layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(256, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Sixth layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(512, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#Seventh layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(1024, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2,2)))
+model.add(Dropout(0.2))
+
+#last layer is flatten + Dense
+model.add(Flatten())
+model.add(Dense(number_classes, activation='softmax'))
+
+model.compile(loss='binary_crossentropy', optimizer=keras.optimizers.RMSprop(lr=0.001,decay=1e-6), metrics=['accuracy'])
+```
+
