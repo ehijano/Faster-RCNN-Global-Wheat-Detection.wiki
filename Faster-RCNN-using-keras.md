@@ -122,7 +122,7 @@ We start with a 64x64x3 image and convolute it with 16 3x3 filters and ReLU acti
 # Creating model
 model=Sequential()
 #First layer - Convolutional, Normalization, pooling, and dropout
-model.add(Conv2D(16, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay), input_shape=sample_image.shape))
+model.add(Conv2D(16, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
