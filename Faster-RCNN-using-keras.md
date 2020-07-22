@@ -169,4 +169,40 @@ model.add(Dense(number_classes, activation='softmax'))
 
 model.compile(loss='binary_crossentropy', optimizer=keras.optimizers.RMSprop(lr=0.001,decay=1e-6), metrics=['accuracy'])
 ```
+We are almost ready to fit the model using our training data. The line of code to do so would be 
+```Python
+history=model.fit_generator(generator=train_batch_generator,\
+                    steps_per_epoch=int( number_train_data // batch_size),epochs=EPOCH_NUMBER,\
+                    verbose=1,validation_data=test_batch_generator,\
+                    validation_steps = int(number_test_data // batch_size),\
+                    callbacks=[LearningRateScheduler(lr_schedule)])
+```
+Here, we have used two generators of training and test data, which are defined in the code as
+```Python
+train_batch_generator = Snips_Generator(file_names_train, y_train, batch_size)
+test_batch_generator = Snips_Generator(file_names_test, y_test, batch_size)
+```
+The class Snip_Generator is a generator of data that returns the different snips containing spikes/background as well as their labels 1/0. The code defining such class is very simple
+```Python
+#Data generator
+class Snips_Generator(keras.utils.Sequence) :
+  def __init__(self, image_filenames, labels, batch_size) :
+    self.image_filenames = image_filenames
+    self.labels = labels
+    self.batch_size = batch_size
+    
+  def __len__(self) :
+    return (np.ceil(len(self.image_filenames) / float(self.batch_size))).astype(np.int)
+  
+  def __getitem__(self, idx) :
+    batch_x = self.image_filenames[idx * self.batch_size : (idx+1) * self.batch_size]
+    batch_y = self.labels[idx * self.batch_size : (idx+1) * self.batch_size]
+    return np.array([load(str('data/'+file_name.replace('\\','/'))).astype('float32') for file_name in batch_x])/255.0 , np.array(batch_y)
+```
+Thanks to this generator, we are able to fit the model loading only the snips participating in a single batch. Training the model using the entire data set would surely yield a memory error in most home computers. 
 
+Training the model for 30 epochs takes about 15 minutes and yields a decent accuracy. The results I got were 98.416% accuracy and 0.092 binary cross-entropy loss. The plot for the loss was
+
+<img src="https://user-images.githubusercontent.com/31777294/88126603-c20e6180-cb86-11ea-9e4e-1be2582cfed4.png" width="256">
+
+Having trained the CNN, we are ready for the next step. The region proposal network or RPN.
