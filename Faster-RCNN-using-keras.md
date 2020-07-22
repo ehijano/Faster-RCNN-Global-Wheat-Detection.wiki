@@ -208,9 +208,42 @@ Training the model for 30 epochs takes about 15 minutes and yields a decent accu
 Having trained the CNN, we are ready for the next step. The region proposal network or RPN.
 
 # RPN
-The region proposal network takes two different kinds of inputs. One of them is the feature maps of the image, and the other one are the anchors. Lets first discuss feature maps
+The structure of the RPN consists of a shallow convolutional network with two heads. 
 
-Feature maps are the outcome of the CNN at a layer before Flatten+Dense.  In this project we will mostly be using the outcome of the last convolutional layer, which for me was named 'conv2d_5'. Code-wise, we cut the CNN at that layer using the following lines
+<img src="https://user-images.githubusercontent.com/31777294/88202330-95e1f780-cbfd-11ea-8612-606fae691599.png" width="512">
+
+
+The region proposal network takes the feature maps of the image as the input. The first layer of the network is a simple convolution with 256 3x3 filters. The outcome of the first layer is sent to two different layers. One of them is a convolutional layer with 9 filters (one for each anchor) and sigmoid activation that yields anchor scores. The other one is a convolutional layer with 9*4 = 36 filters (one for each anchor coordinate) and linear activation that yields anchor displacements. In the code, this network is very easy to construct using keras
+```Python
+FILTER_SIZE = 3
+feature_map_tile = keras.Input(shape=(FILTER_SIZE,FILTER_SIZE,number_feature_maps))
+
+convolution = Conv2D(
+    filters=216,
+    kernel_size=(FILTER_SIZE, FILTER_SIZE),
+    name="fmapconvolution"
+)(feature_map_tile)
+
+output_deltas = Conv2D(
+    filters = int(4 * anchor_number),
+    kernel_size=(1, 1),
+    activation="linear",
+    kernel_initializer="uniform",
+    name="deltas1"
+)(convolution)
+
+output_scores = Conv2D(
+    filters = int(1 * anchor_number),
+    kernel_size=(1, 1),
+    activation="sigmoid",
+    kernel_initializer="uniform",
+    name="scores1"
+)(convolution)
+
+model = Model(inputs=[feature_map_tile], outputs=[output_scores, output_deltas])
+```
+
+We are now ready to discuss the construction of the anchors and their role in the RPN. Lets first discuss our input. Feature maps are the outcome of the CNN at a layer before Flatten+Dense.  In this project we will mostly be using the outcome of the last convolutional layer, which for me was named 'conv2d_5'. Code-wise, we cut the CNN at that layer using the following lines
 ```Python
 json_file = open('model_CNN.json', 'r')
 loaded_model_json = json_file.read()
@@ -229,3 +262,13 @@ In terms of code, we obtain the feature maps as follows
 ```Python
 feature_map = model_CNN_cut.predict(data.reshape(-1,data.shape[0],data.shape[1],data.shape[2]))
 ```
+The other input of the RPN are anchors. Anchors are simply boxes placed uniformly all over the input image. The way we choose the set of anchors is as follows. Each pixel in the feature map discussed above corresponds to several pixels in the original image, which we refer to as the "receptive field" of each feature map pixel. The size of the receptive field is known as "feature_stride" and it is given by image_size / feature_size. In my case, feature_stride = 512/16 = 32. In this image, I show the receptive field associated to a particular feature pixel
+
+<img src="https://user-images.githubusercontent.com/31777294/88200652-4995b800-cbfb-11ea-9c9b-fb7fd5884f13.png" width="512">
+
+At each pixel of the feature map, we place anchor_number = 9 anchors, which correspond to 9 different regions in the original image. Each different anchor will correspond to a different region in the original image. One of the anchors usually corresponds to the region of the image spanning the entire receptive field of one of the feature map pixels. Such anchor is a square region of size feature_stride. Usually, one generates additional anchors by applying three scales and three ratios. I choose the following parameters
+```Python
+ANCHOR_RATIOS = [0.6,1,2]
+ANCHOR_SCALES = np.asarray([1,1.5,2])
+```
+Something very important one has to make sure of is that the regions associated to each of the resulting anchors fit in the receptive field associated to the 3x3 window of the feature map that participates in the convolution performed by the RPN. This means that no anchor can have a length greater than feature_stride*3. If anchors are bigger than the receptive field seen by the convolutional window, we are expecting the model to fit using data it doesn't have access to, which will surely yield undesired results. 
