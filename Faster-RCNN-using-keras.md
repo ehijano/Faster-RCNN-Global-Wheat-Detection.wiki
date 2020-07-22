@@ -206,3 +206,26 @@ Training the model for 30 epochs takes about 15 minutes and yields a decent accu
 <img src="https://user-images.githubusercontent.com/31777294/88126603-c20e6180-cb86-11ea-9e4e-1be2582cfed4.png" width="256">
 
 Having trained the CNN, we are ready for the next step. The region proposal network or RPN.
+
+# RPN
+The region proposal network takes two different kinds of inputs. One of them is the feature maps of the image, and the other one are the anchors. Lets first discuss feature maps
+
+Feature maps are the outcome of the CNN at a layer before Flatten+Dense.  In this project we will mostly be using the outcome of the last convolutional layer, which for me was named 'conv2d_5'. Code-wise, we cut the CNN at that layer using the following lines
+```Python
+json_file = open('model_CNN.json', 'r')
+loaded_model_json = json_file.read()
+model_CNN = model_from_json(loaded_model_json)
+model_CNN.load_weights('model_CNN.h5')
+json_file.close()
+
+layer_name = 'conv2d_5'
+model_CNN_cut = Model(inputs=model_CNN.input, outputs=model_CNN.get_layer(layer_name).output)
+```
+The new model model_CNN_cut takes the original 512x512x3 image as input, and returns the feature maps as output. In my case, the feature maps have dimensions 16x16x512.
+
+<img src="https://user-images.githubusercontent.com/31777294/88128034-f20b3400-cb89-11ea-9762-9da82bf85a0b.png" width="512">
+
+In terms of code, we obtain the feature maps as follows
+```Python
+feature_map = model_CNN_cut.predict(data.reshape(-1,data.shape[0],data.shape[1],data.shape[2]))
+```
