@@ -346,5 +346,34 @@ We have determined what anchors will be considered foreground and which backgrou
     # We divide by the number of anchors per point. This will point to a particular point in the feature map
     feature_batch_inds=(anchor_batch_inds / anchor_number).astype(np.int)
 ```
+Having stored which anchors are relevant for the batch, we are ready to construct their 3x3 feature map tiles
+```Python
+    pad_size = int((FILTER_SIZE-1)/2)
+    padded_fcmap=np.pad(feature_map,((0,0),(pad_size,pad_size),(pad_size,pad_size),(0,0)),mode='constant') 
+    padded_fcmap=np.squeeze(padded_fcmap)
+    batch_tiles=[]  #initialize batch
+    batch_x = [] #initialize the batch of locations of the tile. ONLY USED FOR DEBUGGING
+    batch_y = []
+    for ind in feature_batch_inds:
+        # x,y are the point in the feature map pointed at by feature_batch_inds indices
+        x = ind % feature_size
+        y = int(ind/feature_size)
+        fc_snip=padded_fcmap[y:y+FILTER_SIZE,x:x+FILTER_SIZE,:]  #snip a FILTER_SIZExFILTER_SIZE window of the feature map
+        batch_tiles.append(fc_snip)
+```
+We now need to specify how the relevant anchors have to be modified to overlap better with the true bboxes. For this, we use "targets", which are defined as
+
+<img src="https://user-images.githubusercontent.com/31777294/88212670-7a321d80-cc0c-11ea-9044-7236ba3c988f.PNG" width="256">
+
+Here, the coordinates with a subscript are the coordinates for the top-left corner and the width/height of the anchor, while the other coordinates refer to the true box. We will feed these targets to the RPN for the anchors with label 1. By optimizing a smoothL1 loss for the outcome of the second head of the network, the RPN will learn to displace anchors towards regions containing spikes. 
+
+Having computed the labels for the relevant anchors, their associated feature map tiles, and their targets, the code assemples all this information in lists and produces a batch to train the RPN. For the sake of clarity, if you tell the code to plot the batches, we get these kinds of images as the network trains:
+
+<img src="https://user-images.githubusercontent.com/31777294/88214457-19f0ab00-cc0f-11ea-9db3-b3ada6cf09e9.png" width="256">
+<img src="https://user-images.githubusercontent.com/31777294/88214517-2d9c1180-cc0f-11ea-965d-d5bee9556102.png" width="256">
+<img src="https://user-images.githubusercontent.com/31777294/88214558-3987d380-cc0f-11ea-8c72-5d0713df1782.png" width="256">
+
+These images show the receptive field of the 3x3 tile of the feature map used in the elements of the batch. The red rectangle is the original foreground anchor, and the blue rectangle is the highest overlap true box with that anchor. The third image is an example of a background sample, where no anchor is considered foreground. 
+
 
 
