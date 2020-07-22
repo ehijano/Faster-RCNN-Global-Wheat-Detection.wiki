@@ -25,7 +25,13 @@ Lastly, the "region based convolutional neural net" (R-CNN) takes the highest ra
 Having discussed the general strategy, lets dive into the details of each of these networks, starting with the CNN
 
 # CNN
-In this section I will explain the construction of a convolutional neural net that classifies images into two categories: spike vs background. In order to be able to train such network, we need images containing a spike (class 1) and images containing background (class 0). I will choose images of size 64x64, which are the average size of the spikes in the data set. An example of these two classes is
+In this section I will explain the construction of a convolutional neural net that classifies images into two categories: spike vs background. The inputs/outputs of the net are
+
+**input:** A 64x64 image consisting on a snip of the full 512x512 image.
+
+**output:** Two probabilities of the snip being background, or containing a spike.
+
+In order to be able to train such network, we need images containing a spike (class 1) and images containing background (class 0). I will choose images of size 64x64, which are the average size of the spikes in the data set. An example of these two classes is
 
 <img src="https://user-images.githubusercontent.com/31777294/88119885-8bc8e600-cb76-11ea-93c9-9cb2493320c7.png" width="256">
 
@@ -214,6 +220,11 @@ The structure of the RPN consists of a shallow convolutional network with two he
 
 <img src="https://user-images.githubusercontent.com/31777294/88202330-95e1f780-cbfd-11ea-8612-606fae691599.png" width="512">
 
+The inputs/outputs of the network are
+
+**inputs:** A feature map constructed out of the original image using the CNN trained above
+
+**outputs:** For each pixel in the feature map, a set of 9 scores corresponding to 9 anchors placed at that pixel, and a set of 9*4 numbers corresponding to displacements of those anchors. The scores meassure the likelihood of the anchor containing an object inside, and the displacements specify how the anchor has to be modified to better contain such object.
 
 The region proposal network takes the feature maps of the image as the input. The first layer of the network is a simple convolution with 256 3x3 filters. The outcome of the first layer is sent to two different layers. One of them is a convolutional layer with 9 filters (one for each anchor) and sigmoid activation that yields anchor scores. The other one is a convolutional layer with 9*4 = 36 filters (one for each anchor coordinate) and linear activation that yields anchor displacements. In the code, this network is very easy to construct using keras
 ```Python
@@ -367,7 +378,7 @@ We now need to specify how the relevant anchors have to be modified to overlap b
 
 <img src="https://user-images.githubusercontent.com/31777294/88212670-7a321d80-cc0c-11ea-9044-7236ba3c988f.PNG" width="256">
 
-Here, the coordinates with a subscript are the coordinates for the top-left corner and the width/height of the anchor, while the other coordinates refer to the true box. We will feed these targets to the RPN for the anchors with label 1. By optimizing a smoothL1 loss for the outcome of the second head of the network, the RPN will learn to displace anchors towards regions containing spikes. 
+Here, the coordinates with a subscript are the coordinates for the center and the width/height of the anchor, while the other coordinates refer to the true box. We will feed these targets to the RPN for the anchors with label 1. By optimizing a smoothL1 loss for the outcome of the second head of the network, the RPN will learn to displace anchors towards regions containing spikes. 
 
 Having computed the labels for the relevant anchors, their associated feature map tiles, and their targets, the code assemples all this information in lists and produces a batch to train the RPN. For the sake of clarity, if you tell the code to plot the batches, we get these kinds of images as the network trains:
 
