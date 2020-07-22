@@ -271,4 +271,80 @@ At each pixel of the feature map, we place anchor_number = 9 anchors, which corr
 ANCHOR_RATIOS = [0.6,1,2]
 ANCHOR_SCALES = np.asarray([1,1.5,2])
 ```
-Something very important one has to make sure of is that the regions associated to each of the resulting anchors fit in the receptive field associated to the 3x3 window of the feature map that participates in the convolution performed by the RPN. This means that no anchor can have a length greater than feature_stride*3. If anchors are bigger than the receptive field seen by the convolutional window, we are expecting the model to fit using data it doesn't have access to, which will surely yield undesired results. 
+Something very important one has to make sure of is that the regions associated to each of the resulting anchors fit in the receptive field associated to the 3x3 window of the feature map that participates in the convolution performed by the RPN. This means that no anchor can have a length greater than feature_stride*3. If anchors are bigger than the receptive field seen by the convolutional window, we are expecting the model to fit using data it doesn't have access to, which will surely yield undesired results. For the pixel shown in the last figure, the corresponding anchors are
+
+<img src="https://user-images.githubusercontent.com/31777294/88207861-3e478a00-cc05-11ea-8436-a81d8fb46f7b.png" width="256">
+
+There is a total of 16x16x9 anchors in the image, and if we plot them we of course get a mess like this
+
+<img src="https://user-images.githubusercontent.com/31777294/88208120-9a121300-cc05-11ea-82bc-a26a518c8ff3.png" width="256">
+
+The job of the RPN is to tells us which of those anchors is interesting in the sense that it could contain an object, and how to modify the region spanned by the anchor so that it better contains it. In order to fit the RPN, we need to generate training data. We have to determine which of these anchors are good and how to move them for each training image. In the code, this is performed by the function produce_batch(image_file, true_boxes). It takes an image and its spike-containing boxes, and it returns regions of interest containing foreground and background, their scores (1 or 0), their displacements (set of four numbers), and the 3x3 tile of the feature map they correspond to. 
+
+After opening the original image and building the feature map, the code constructs the anchors in the image. First we construct the base anchors
+```Python
+base_anchors = generate_anchors(feature_stride, feature_stride,ratios = ANCHOR_RATIOS, scales = ANCHOR_SCALES)
+```
+and then we add shifts to construct all anchors in the image
+```Python 
+all_anchors = (base_anchors.reshape((1, anchor_number, 4)) + shifts.reshape((1, number_feature_points, 4)).transpose((1, 0, 2)))
+```
+Some of the anchors we have constructed intersect the border of the image, so we can get rid of them as follows
+```Python
+border=0
+inds_inside = np.where(
+      (all_anchors[:, 0] >= -border) &
+      (all_anchors[:, 1] >= -border) &
+      (all_anchors[:, 2] < image_size+border ) &  
+      (all_anchors[:, 3] < image_size+border)   
+)[0]
+anchors=all_anchors[inds_inside]
+```
+The objective now is to see which of these anchors overlap nicely with the true bounding boxes. The ones which overlap nicely will be considered as foreground and given a score of 1, while the ones that do not will be considered background and will be given a score of 0. Usually, there is many more background than foreground anchors, so we will have to ignore some of the background anchors by giving them a score of -1.
+
+We start by computing the overlaps (Intersection area over Union area) of the anchors with each true bbox, as well as which anchor has the most overlap with each true bbox, and which bbox has the highest overlap with each anchor.
+```Python
+    overlaps = bbox_overlaps(anchors, true_boxes)
+    which_box = overlaps.argmax(axis=1) # Which true box has more overlap with each anchor?
+    anchor_max_overlaps = overlaps[np.arange(overlaps.shape[0]), which_box] 
+    which_anchor = overlaps.argmax(axis=0)# Which anchor has more overlap for each true box?
+    box_max_overlaps = overlaps[which_anchor, np.arange(overlaps.shape[1])] 
+    which_anchor_v2 = np.where(overlaps == box_max_overlaps)[0]
+```
+We now can label our anchors accordingly. We start by setting all labels to -1 (ignore). Then we attribute a score of 1 to two groups of anchors:
+1. Anchors with the highest overlap to each true bbox
+2. Anchors with overlap >= FG_THRESHOLD with any true bbox.
+Generally speaking, FG_THRESHOLD is chosen to be 0.7. I have played around with this number and it seemed 0.7 was a good choice. We now have to decide which anchors are background. These are anchors whose overlap is very poor with the true bboxes. Any anchor with maximum overlap below BG_THRESHOLD=0.3  is considered background. Code-wise, we have
+```Python 
+    labels = np.empty((useful_anchor_number, ), dtype=np.float32)
+    labels.fill(-1)
+    labels[ which_anchor_v2 ] = 1
+    labels[ anchor_max_overlaps >= FG_THRESHOLD] = 1
+    labels[ anchor_max_overlaps <= BG_THRESHOLD] = 0
+
+    fg_inds = np.where(labels == 1)[0]
+    bg_inds = np.where(labels == 0)[0]
+```
+The problem we face now is that we could have many more anchors that are background than foreground. This is not good when training our model, we should strive to have the same amount of foreground and background (BG_FG_FRAC = 1). We thus subsample
+```Python
+    num_fg = int(BATCH_SIZE/(1+BG_FG_FRAC)) #desired number of fg anchors
+    if len(fg_inds) > num_fg:
+      disable_inds = np.random.choice(fg_inds, size=(len(fg_inds) - num_fg), replace=False)
+      labels[disable_inds] = -1
+    fg_inds = np.where(labels == 1)[0]
+
+    num_bg = int(len(fg_inds) * BG_FG_FRAC) #desired number of bg anchors
+    if len(bg_inds) > num_bg:
+        disable_inds = np.random.choice(bg_inds, size=(len(bg_inds) - num_bg), replace=False)
+        labels[disable_inds] = -1
+    bg_inds = np.where(labels == 0)[0]
+```
+We have determined what anchors will be considered foreground and which background in this batch, so we store this information in two arrays. One of them is the relevant anchor indices, and the other one is the relevant feature map pixel those anchors are located at
+```Python 
+    anchor_batch_inds = inds_inside[labels!=-1]
+    np.random.shuffle(anchor_batch_inds)  #randomly shuffling so each batch is different and also there is not so many corner contributions. 
+    # We divide by the number of anchors per point. This will point to a particular point in the feature map
+    feature_batch_inds=(anchor_batch_inds / anchor_number).astype(np.int)
+```
+
+
