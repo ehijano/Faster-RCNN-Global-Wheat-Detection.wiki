@@ -1,4 +1,6 @@
-In these notes I will explain in detail how to create a model that performs an object recognition task. This will be done using the architecture known as Faster RCNN (see [the original arxiv paper](https://arxiv.org/abs/1506.01497)). Before we get started, I will explain the data set we will be using.
+In these notes I will explain in detail how to create a model that performs an object recognition task. This will be done using the architecture known as Faster RCNN (see [the original arxiv paper](https://arxiv.org/abs/1506.01497)). The resources I have learned the most from while doing this are [dongjk's faster RCNN implementation in keras](https://github.com/dongjk/faster_rcnn_keras), and this [very clear explanation of the structure of faster RCNN](https://www.telesens.co/2018/03/11/object-detection-and-classification-using-r-cnns/). 
+
+Before we get started, I will explain the data set we will be using.
 
 ## Data set
 The data set for this project can be found in [kaggle](https://www.kaggle.com/c/global-wheat-detection). It consists of 3423 RGB images of size 1024x1024 containing wheat fields. The objective is to train a model to be able to detect the spikes (the grain-bearing tips of the plant) in similar images. Each training image is accompanied with a list of bounding boxes that can be found in the train.csv file. Each bounding box corresponds to the location of a spike. As an example, here is one of the images with its bounding boxes
