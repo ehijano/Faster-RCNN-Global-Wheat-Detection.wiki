@@ -1,4 +1,4 @@
-In these notes I will explain in detail how to create a model that performs an object recognition task. This will be done using the architecture known as Faster RCNN (see [the original arxiv paper](https://arxiv.org/abs/1506.01497)). The resources I have learned the most from while doing this are [dongjk's faster RCNN implementation in keras](https://github.com/dongjk/faster_rcnn_keras), and this [very clear explanation of the structure of faster RCNN](https://www.telesens.co/2018/03/11/object-detection-and-classification-using-r-cnns/). 
+In these notes I will explain in detail how to create a model that performs an object recognition task. This will be done using the architecture known as Faster RCNN (see [the original arxiv paper](https://arxiv.org/abs/1506.01497)). The resources I have learned the most from while doing this are [this repo](https://github.com/broadinstitute/keras-rcnn), and this [very clear explanation of the structure of faster RCNN](https://www.telesens.co/2018/03/11/object-detection-and-classification-using-r-cnns/). 
 
 Before we get started, I will explain the data set we will be using.
 
@@ -6,8 +6,6 @@ Before we get started, I will explain the data set we will be using.
 The data set for this project can be found in [kaggle](https://www.kaggle.com/c/global-wheat-detection). It consists of 3423 RGB images of size 1024x1024 containing wheat fields. The objective is to train a model to be able to detect the spikes (the grain-bearing tips of the plant) in similar images. Each training image is accompanied with a list of bounding boxes that can be found in the train.csv file. Each bounding box corresponds to the location of a spike. As an example, here is one of the images with its bounding boxes
 
 <img src="https://user-images.githubusercontent.com/31777294/88112438-ba3dc580-cb64-11ea-87fc-02599db708c3.png" width="256">
-
-In order to increase performance during training we will resize all these images to 512x512.
 
 ## Faster RCNN architecture
 Before diving into the details it is necessary to understand the general structure of Faster RCNN. It consists of three separate machine learning models acting in series as shown in this image
@@ -18,7 +16,7 @@ Before diving into the details it is necessary to understand the general structu
 The first model is a convolutional neural network (CNN) that processes the incoming image into a set of feature maps that capture the locations of the different features in the image. Usually, Faster RCNN uses a pre-trained classifier like [VGG16](https://arxiv.org/abs/1409.1556). These models are trained to classify ~1000 classes of objects in a wide variety of images. Here we will not make use of a pre-trained model. We will construct our own 2-class CNN that classifies imagines containing a spike and images containing background.
 
 ### RPN:
-The second model is a region proposal network (RPN) that takes these feature maps and returns some regions of interests where it is likely that an object in the image is located. The way this is done is by placing a set of "anchors" at each point in the feature map. Each anchor corresponds to a region in the original image and it is determined by four numbers, which are the coordinates of the upper left corner and the lower bottom corner. The Network returns two different outputs; A score for each anchor that meassures the likelyhood of the anchor containing an object, and a set of four numbers for each anchor indicating how the region should be modify to better contain a spike. 
+The second model is a region proposal network (RPN) that takes these feature maps and returns some regions of interests where it is likely that an object in the image is located. The way this is done is by placing a set of "anchors" at each point in the feature map. Each anchor corresponds to a region in the original image and it is determined by four numbers, which are the coordinates of the upper left corner and the lower bottom corner. The Network returns two different outputs; A score for each anchor that measures the likelyhood of the anchor containing an object, and a set of four numbers for each anchor indicating how the region should be modify to better contain a spike. 
 ### R-CNN
 Lastly, the "region based convolutional neural net" (R-CNN) takes the highest rated regions proposed by the RPN (known as Regions of Interest - RoIs) and returns the likelihood of them containing a spike, and how the region has to be modified in order for it to capture the spike better.
 
@@ -27,24 +25,21 @@ Having discussed the general strategy, lets dive into the details of each of the
 # CNN
 In this section I will explain the construction of a convolutional neural net that classifies images into two categories: spike vs background. The inputs/outputs of the net are
 
-**input:** A 64x64 image consisting on a snip of the full 512x512 image.
+**input:** A 128x128 image consisting on a snip of the full 1024x1024 image.
 
 **output:** Two probabilities of the snip being background, or containing a spike.
 
-In order to be able to train such network, we need images containing a spike (class 1) and images containing background (class 0). I will choose images of size 64x64, which are the average size of the spikes in the data set. An example of these two classes is
+In order to be able to train such network, we need images containing a spike (class 1) and images containing background (class 0). I will choose images of size 128x128, which are the average size of the spikes in the data set. An example of these two classes is
 
 <img src="https://user-images.githubusercontent.com/31777294/88119885-8bc8e600-cb76-11ea-93c9-9cb2493320c7.png" width="256">
 
-The code that extracts images like the ones above from the training data can be found in **data_gen.py**. In order to generate images containing spikes, the code scans all training images and snips a 64x64 window centered at the center of each bounding box. In order to generate background samples, it looks for 64x64 windows that do not intersect with any bounding box in the image. 
+The code that extracts images like the ones above from the training data can be found in **data_gen.py**. In order to generate images containing spikes, the code scans all training images and snips a 128x128 window centered at the center of each bounding box. In order to generate background samples, it looks for 128x128 windows that do not intersect with any bounding box in the image. 
 
 ```Python
-# Resize image to 512x512
-original_image_size = 1024
-r=2
-image_size = round(original_image_size/r)
+image_size = 1024
 
 # Size of each snip
-target_size = 64
+target_size = 128
 
 # Initialize training data
 x_full = []
@@ -125,59 +120,52 @@ Having training and test data at hand, we are ready to construct and train our C
 
 <img src="https://user-images.githubusercontent.com/31777294/88123311-7c01cf80-cb7f-11ea-88ff-2a0645cecde1.png" width="512">
 
-We start with a 64x64x3 image and convolute it with 16 3x3 filters and ReLU activation. We then add a batch normalization layer, a MaxPool layer that divides the size of the output by 2, and a dropout layer. At each new depth level, we perform a convolution by twice the amount of filters and ReLU, and we again perform batch normalization + MaxPool + dropout. We finish with a flatten layer and a dense layer of size 2 whose outcome are the probabilities for the image being a spike or background. The code for the model using keras is very simple
+We start with a 128x128x3 image and convolute it with 16 3x3 filters and ReLU activation. We then add a batch normalization layer, a MaxPool layer that divides the size of the output by 2, and a dropout layer. At each new depth level, we perform a convolution by twice the amount of filters and ReLU, and we again perform batch normalization + MaxPool + dropout. We finish with a flatten layer and a dense layer of size 2 whose outcome are the probabilities for the image being a spike or background. The code for the model using keras is very simple
 ```Python
-# Creating model
 model=Sequential()
-#First layer - Convolutional, Normalization, pooling, and dropout
-model.add(Conv2D(16, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+
+model.add(Conv2D(16, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay), input_shape=sample_image.shape))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
 
-#Second layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(32, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
 model.add(Conv2D(32, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
 
-#Third layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(64, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
 model.add(Conv2D(64, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
 
-#Fourth layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(128, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
 model.add(Conv2D(128, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
 
-#Fifth layer - Convolutional, Normalization, pooling, and dropout. 
+model.add(Conv2D(256, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(BatchNormalization())
 model.add(Conv2D(256, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
 model.add(MaxPooling2D(pool_size=(2,2)))
 model.add(Dropout(0.2))
 
-#Sixth layer - Convolutional, Normalization, pooling, and dropout. 
 model.add(Conv2D(512, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
 model.add(BatchNormalization())
-model.add(MaxPooling2D(pool_size=(2,2)))
-model.add(Dropout(0.2))
 
-#Seventh layer - Convolutional, Normalization, pooling, and dropout. 
-model.add(Conv2D(1024, (3,3), padding='same',  activation="relu", kernel_regularizer=regularizers.l2(weight_decay)))
-model.add(BatchNormalization())
-model.add(MaxPooling2D(pool_size=(2,2)))
-model.add(Dropout(0.2))
-
-#last layer is flatten + Dense
 model.add(Flatten())
 model.add(Dense(number_classes, activation='softmax'))
 
 model.compile(loss='binary_crossentropy', optimizer=keras.optimizers.RMSprop(lr=0.001,decay=1e-6), metrics=['accuracy'])
 ```
-We are almost ready to fit the model using our training data. The line of code to do so would be 
+The CNN described above has been engineered so that the perceptive field of the last layer is big enough to contain a decently sized spike. Here, the field of view is around 280 pixels. If one constructs a CNN with a small FOV, the RPN will not have enough information to do a good job! We are almost ready to fit the model using our training data. The line of code to do so would be 
 ```Python
 history=model.fit_generator(generator=train_batch_generator,\
                     steps_per_epoch=int( number_train_data // batch_size),epochs=EPOCH_NUMBER,\
@@ -256,18 +244,15 @@ output_scores = Conv2D(
 model = Model(inputs=[feature_map_tile], outputs=[output_scores, output_deltas])
 ```
 
-We are now ready to discuss the construction of the anchors and their role in the RPN. Lets first discuss our input. Feature maps are the outcome of the CNN at a layer before Flatten+Dense.  In this project we will mostly be using the outcome of the last convolutional layer, which for me was named 'conv2d_5'. Code-wise, we cut the CNN at that layer using the following lines
+We are now ready to discuss the construction of the anchors and their role in the RPN. Lets first discuss our input. Feature maps are the outcome of the CNN at a layer before Flatten+Dense.  In this project we will mostly be using the outcome of the last convolutional layer, which for me was named 'batch_normalization_9'. Code-wise, we cut the CNN at that layer using the following lines
 ```Python
-json_file = open('model_CNN.json', 'r')
-loaded_model_json = json_file.read()
-model_CNN = model_from_json(loaded_model_json)
-model_CNN.load_weights('model_CNN.h5')
-json_file.close()
+model_CNN = load_model('model_checkpoint_CNN.h5')
+model_CNN.load_weights('model_checkpoint_CNN.h5')
 
-layer_name = 'conv2d_5'
-model_CNN_cut = Model(inputs=model_CNN.input, outputs=model_CNN.get_layer(layer_name).output)
+layer_name = 'batch_normalization_9'
+CNN_model_cut = Model(inputs=model_CNN.input, outputs=model_CNN.get_layer(layer_name).output)
 ```
-The new model model_CNN_cut takes the original 512x512x3 image as input, and returns the feature maps as output. In my case, the feature maps have dimensions 16x16x512.
+The new model model_CNN_cut takes the original 1024x1024x3 image as input, and returns the feature maps as output. In my case, the feature maps have dimensions 32x32x512.
 
 <img src="https://user-images.githubusercontent.com/31777294/88128034-f20b3400-cb89-11ea-9762-9da82bf85a0b.png" width="512">
 
@@ -395,8 +380,176 @@ history = model.fit_generator(input_generator(), steps_per_epoch=STEPS, epochs=E
 ```
 The loss functions can also be found in the code. One of them corresponds to binary_crossentropy for the scores (A custom loss function is needed here so that the code ignores the label=-1 anchors). The other one is a smoothL1 loss function for the targets which only takes the positive label anchors into account. Something very important to make sure of is that each of these loss functions is divided by the size of the batch. Otherwise the loss will reward smaller batches giving undesired results! In my case this was taken care of by using keras.losses.Huber() for the targets and applying keras.mean() to the binary_crossentropy loss. 
 
-Roughly speaking, filling a batch of size BATCH_SIZE = 256 involves 3-5 images, so 800 steps per epoch would be enough. We would then train the RPN for enough epochs to get a sufficiently low loss.  I was too impacient to actually wait for the RPN to train using the entire training data, so I chose 10 images that were sufficiently different and trained the network using just 10 images. In that case, the steps per epoch can be as low as 5, and the number of epochs can be chosen to be 150. I then checked that the results of the RPN were decent for the test images. Lets briefly discuss how to do this.
+Roughly speaking, filling a batch of size BATCH_SIZE = 256 involves 3-5 images, so 800 steps per epoch would be enough. We would then train the RPN for enough epochs to get a sufficiently low loss. 
 
 The outcome of the RPN is a score and a target vector for each of the anchors in the image. There is a total of 16*16*9=2304 anchors. We can choose the 1000 anchors with the best score to get 1000 regions of interest. Many of these regions will overlap greatly and so they are highly redundant. In order to get rid of so much redundancy, we perform Non-Maximal Supression. It is an algorithm that gets rid of all regions of interest that overlap greatly with another region of interest with a higher score. I will come back to this concept when discussing the RCNN, so I wont explain any detail here. After non-maximal supression, we are left with a fixed amount of regions of interest. In my case, I chose 300 regions. Here are a couple of images showing such regions for images that were not used in the training of the RPN
 
+# RCNN
+The input for the RCNN are the regions of interest determined by the RPN, together with the feature maps participating in the CNN. Each region of interest can have different size and shape. In order to create a fixed size input, we perform "RoI pooling". See [this article](https://towardsdatascience.com/understanding-region-of-interest-part-1-roi-pooling-e4f5dd65bb44) for a neat explanation of this technique. To keep thinks simple in this work, we will simply use the [crop_and_resize](https://www.tensorflow.org/api_docs/python/tf/image/crop_and_resize) tensorflow function. It simply takes a snip of a given image and resizes it to a fixed shape. In our case, we will crop the snips of the feature maps associated to each region of interest, and resize them to a 7x7 window, which will be the input of the network. 
 
+One of the outputs of the RCNN is a set of targets for each region, which indicate how to modify that region to better contain a spike. Another output of the RCNN is a classifying score that indicates the probability of the object being a spike. Usually, the classification involves a lot of classes (cats, dogs, humans, etc). Here, we will use a two-category classifier involving spikes and background categories. 
+
+The code for the network is very simple
+```Python
+input_pooled_rois = Input(batch_shape=(None,RoI_Pool_size,RoI_Pool_size,number_feature_maps_ROI))
+
+flat1 = Flatten()(input_pooled_rois)
+
+fc1 = Dense(
+        units=1024,
+        activation="relu",
+        name="fc2"
+    )(flat1)
+fc1=BatchNormalization()(fc1)
+
+output_deltas = Dense(
+        units=4,
+        activation="linear",
+        kernel_initializer="uniform",
+        name="deltas2"
+    )(fc1)
+
+output_scores = Dense(
+        units=1 * 2,
+        activation="softmax",
+        kernel_initializer="uniform",
+        name="scores2"
+    )(fc1)
+
+model=Model(inputs=input_pooled_rois,outputs=[output_deltas,output_scores])
+model.compile(optimizer='adam', loss={'deltas2':huberGTZ, 'scores2':'binary_crossentropy'})
+```
+Here, we will choose RoI_Pool_size = 7. As can be seen, the input is the 7x7 window, which is flattened and connected to a large dense layer, which is in turn connected to a Dense(4) layer for the targets and a Dense(2) layer for the scores. The loss is binary crossentropy for the scores, and smoothL1 for the targets. Pictorially, we have 
+
+<img src="https://user-images.githubusercontent.com/31777294/89206856-b6e80800-d56e-11ea-93a0-ccb86b47e557.jpg" width="768">
+
+As can be seen, we regard RoI pooling as pre-processing of the input, which is then fed into the keras model constructed above. We now need to construct a generator of training data. The code is the following
+```Python
+def input_generator(filesDIR):
+    batch_rois=[]
+    batch_inds=[]
+    batch_fmaps = []
+    image_counter = 0
+
+    batch_scores=[]
+    batch_bboxes=[]
+    while 1:
+        for f in listdir(filesDIR):
+            data =  asarray(Image.open(filesDIR+f))/255.0
+
+            feature_map_for_RoIPool = CNN_model_RoI.predict(data.reshape(-1,data.shape[0],data.shape[1],data.shape[2]))
+            feature_stride_for_ROIPool = int( image_size / feature_map_for_RoIPool.shape[1] )
+            # Normalization
+            feature_map_mean = np.mean(feature_map_for_RoIPool)
+            feature_map_std = np.std(feature_map_for_RoIPool)
+            feature_map_for_RoIPool = (feature_map_for_RoIPool-feature_map_mean ) / feature_map_std
+
+            del data
+
+            true_bboxes = np.array([row[3]/r for row in csv_data.values if row[0] == f.replace('.jpg','')])
+            if len(true_bboxes)==0:
+                continue 
+            true_bboxes = xywh_xyXY(true_bboxes) # from xmin,ymin,w,h to xmin,ymin,xmax,ymax
+
+            rois, targets, scores = produce_batch( filesDIR+f ,true_bboxes)  
+            if len(rois) <= 0 :
+                continue
+
+            batch_fmaps.append(feature_map_for_RoIPool[0])
+            image_counter += 1
+            
+            for i in range(len(rois)):
+                crop = extract_crop(rois[i]) # Exchanges x and y and divides by image_size
+                batch_rois.append(crop)
+                batch_inds.append(int(image_counter-1))  
+
+                batch_scores.append(scores[i])
+                batch_targets.append(targets[i])
+
+                if (len(batch_rois)==BATCH_SIZE): 
+                    all_fmaps = np.zeros((len(batch_rois),feature_map_for_RoIPool.shape[1],feature_map_for_RoIPool.shape[2],feature_map_for_RoIPool.shape[3])) 
+                    # The input must share first dimension. We thus fill the batch of fmaps with zeros
+                    for useful_ind in range(image_counter):
+                      all_fmaps[useful_ind] = batch_fmaps[useful_ind]
+
+                    batch_pooled_rois = tf.image.crop_and_resize( np.asarray(all_fmaps) ,  np.asarray(batch_rois) , np.asarray(batch_inds) , (RoI_Pool_size,RoI_Pool_size))
+
+                    if not a.any() or not b.any() or not c.any() or not d.any():
+                        print("empty array found.")
+                    yield batch_pooled_rois , [np.asarray(batch_targets),to_categorical(np.asarray(batch_scores))]
+                    batch_rois=[]
+                    batch_inds=[]
+
+                    batch_scores=[]
+                    batch_bboxes=[]
+
+                    batch_fmaps = []
+                    image_counter = 0
+                    # Scanning of rois in image continues if scan over rois hasnt ended. We need to keep the corresponding fmap!
+                    if (i < len(rois)-1):
+                      batch_fmaps.append(feature_map_for_RoIPool[0])
+                      image_counter += 1
+```
+The main purpose of the generator shown here is to take the regions of interest constructed by the RPN, and assemble batches of RoI pooled 7x7 pictures that are then fed to the network. Of course the network is also fed with the training targets associated to those RoIs and their training scores. As can be seen, the function crop_and_resize is being used to extract 7x7 windows from the feature maps. This generator thus takes care of the preprocessing of RoIs into RoI pooled maps. The training targets and scores associated to each RoI are generated using the function produce_batch, which we show here
+```Python
+def produce_batch( image_file , true_boxes):
+  image = Image.open(image_file).resize((image_size ,image_size ), Image.NEAREST)
+  data =  asarray(image)/255.0
+  del image
+
+  proposals, anchor_probs = generate_proposals( data )
+  del data
+
+  # Non maximal suppression
+  keep = py_cpu_nms(np.hstack((proposals , anchor_probs)), NSM_THRESHOLD)
+  if post_nms_N > 0:
+      keep = keep[:post_nms_N]
+  proposals = proposals[keep, :]
+  anchor_probs = anchor_probs[keep]
+
+  # RCNN proposals
+  overlaps = bbox_overlaps(proposals , true_bboxes )
+  which_box = overlaps.argmax(axis=1)
+  proposal_max_overlaps = overlaps.max(axis=1)
+  
+  # sub sample foreground and background
+  fg_inds = np.where(proposal_max_overlaps >= FG_THRESHOLD_RCNN )[0]
+  fg_rois_in_image = min( int(BATCH_SIZE/(1+BG_FG_FRAC_RCNN))  , fg_inds.size )  
+  if fg_inds.size > 0:
+      fg_inds = npr.choice(fg_inds, size=fg_rois_in_image, replace=False)
+
+  bg_inds = np.where((proposal_max_overlaps < BG_THRESH_HI) & (proposal_max_overlaps >= BG_THRESH_LO))[0]
+  bg_rois_in_image = min(fg_rois_in_image, bg_inds.size)
+  if bg_inds.size > 0:
+      bg_inds = npr.choice(bg_inds, size=bg_rois_in_image, replace=False)
+
+  keep_inds = np.append(fg_inds, bg_inds)
+  np.random.shuffle(keep_inds)
+
+  # Select sampled values:
+  #rois
+  rois = proposals[keep_inds] 
+  #scores
+  new_scores = np.zeros(len(proposals)) 
+  new_scores[fg_inds] = 1 
+  roi_scores = new_scores[keep_inds].reshape(-1,1) 
+  # targets
+  targets = np.zeros((len(proposals),4)).reshape(-1,4)
+  targets[fg_inds] = bbox_transform( proposals[fg_inds],    true_boxes[which_box[fg_inds]]   )
+  targets = targets[keep_inds]
+
+  return rois, targets, roi_scores
+```
+The logic is very similar as the one used in the RPN generator. We extract the results of the RPN, perform non maximal supression, compute overlaps with ground truth, and select foreground RoIs with high overlap and background RoIs with low overlap. The function generate_proposals simply returns the proposals and scores which result as the output of the RPN. 
+
+Training the RCNN takes a long time. One of the reasons is that some of the RoIs contain spikes, but those spikes are not centered propperly and so they are considered background. It is thus hard for a neural net to learn that even though there is spike in the picture, the RoI is not foreground because there is no good overlap with the ground truth. Training over night I obtained a binary_crossentropy loss of 0.33, which is still significant. Nonetheless, the results are not too bad. Here is one for the test images (not used during training)
+
+<img src="https://user-images.githubusercontent.com/31777294/89210626-4e505980-d575-11ea-8927-cbab235126cb.PNG" width="300">
+<img src="https://user-images.githubusercontent.com/31777294/89210642-57d9c180-d575-11ea-92f8-0cd3a80588e7.PNG" width="300">
+<img src="https://user-images.githubusercontent.com/31777294/89209576-72ab3680-d573-11ea-9a59-b155905dc9e0.PNG" width="300">
+
+As can be seen, the main issue with the result are false positives. Here are some ideas to improve the results:
+1. Obviously training the RCNN further is necessary. 0.33 binary_crossentropy is still significant loss, which can be reduced with computing time
+2. Improvements to the CNN used in this work can be made. In particular, the way we have generated background images is not optimal. Here, we simply sampled images randomly looking for regions of the image that did not overlap ground truth boxes. The false positives we have obtained are regions of the image containing some structure, like a leaf or a branch. Training the original CNN to be able to identify these as background could be beneficial.
+3. Another improvement to the CNN can be made by further expanding the training data to include stretched and squeezed spikes. The reasoning behind this is that the crop_and_resize function takes feature map regions and transforms them into a fixed size, which results in an effective squeezing of the image in some direction.
+4. A fancier version of RoI pooling could be implemented, instead of using crop_and_resize.
