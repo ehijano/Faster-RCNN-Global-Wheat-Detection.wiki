@@ -546,7 +546,6 @@ Training the RCNN takes a long time. One of the reasons is that some of the RoIs
 
 <img src="https://user-images.githubusercontent.com/31777294/89210626-4e505980-d575-11ea-8927-cbab235126cb.PNG" width="300">
 <img src="https://user-images.githubusercontent.com/31777294/89210642-57d9c180-d575-11ea-92f8-0cd3a80588e7.PNG" width="300">
-<img src="https://user-images.githubusercontent.com/31777294/89209576-72ab3680-d573-11ea-9a59-b155905dc9e0.PNG" width="300">
 
 As can be seen, the main issue with the result are false positives. Here are some ideas to improve the results:
 1. Obviously training the RCNN further is necessary. 0.33 binary_crossentropy is still significant loss, which can be reduced with computing time
